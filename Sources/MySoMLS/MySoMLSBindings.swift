@@ -1398,6 +1398,63 @@ public func FfiConverterTypeMlsHistoryReassembler_lower(_ value: MlsHistoryReass
 
 
 
+/**
+ * ML-KEM-768 key pair for a hybrid messaging data key. The secret stays on the device.
+ */
+public struct Kem768KeyPair: Equatable, Hashable {
+    public var secretKey: Data
+    public var publicKey: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(secretKey: Data, publicKey: Data) {
+        self.secretKey = secretKey
+        self.publicKey = publicKey
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Kem768KeyPair: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKem768KeyPair: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Kem768KeyPair {
+        return
+            try Kem768KeyPair(
+                secretKey: FfiConverterData.read(from: &buf), 
+                publicKey: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Kem768KeyPair, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.secretKey, into: &buf)
+        FfiConverterData.write(value.publicKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKem768KeyPair_lift(_ buf: RustBuffer) throws -> Kem768KeyPair {
+    return try FfiConverterTypeKem768KeyPair.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKem768KeyPair_lower(_ value: Kem768KeyPair) -> RustBuffer {
+    return FfiConverterTypeKem768KeyPair.lower(value)
+}
+
+
 public struct MlsCommitWelcome: Equatable, Hashable {
     public var commit: Data
     public var welcome: Data
@@ -2026,6 +2083,34 @@ fileprivate struct FfiConverterSequenceTypeMlsMember: FfiConverterRustBuffer {
         return seq
     }
 }
+public func kem768Decapsulate(secretKey: Data, boxed: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiMlsError_lift) {
+        uniffiCallStatus in
+    uniffi_myso_mls_fn_func_kem768_decapsulate(
+        FfiConverterData.lower(secretKey),
+        FfiConverterData.lower(boxed),uniffiCallStatus
+    )
+})
+}
+/**
+ * `share` is 32 bytes. The result is the masked share followed by the ML-KEM ciphertext.
+ */
+public func kem768Encapsulate(publicKey: Data, share: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiMlsError_lift) {
+        uniffiCallStatus in
+    uniffi_myso_mls_fn_func_kem768_encapsulate(
+        FfiConverterData.lower(publicKey),
+        FfiConverterData.lower(share),uniffiCallStatus
+    )
+})
+}
+public func kem768Generate()throws  -> Kem768KeyPair  {
+    return try  FfiConverterTypeKem768KeyPair_lift(try rustCallWithError(FfiConverterTypeFfiMlsError_lift) {
+        uniffiCallStatus in
+    uniffi_myso_mls_fn_func_kem768_generate(uniffiCallStatus
+    )
+})
+}
 public func mlsCertificateCanonical(wallet: String, deviceId: String, mlsKeyHex: String, issuedAtMs: Int64) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2106,6 +2191,15 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_myso_mls_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_myso_mls_checksum_func_kem768_decapsulate() != 49298) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_myso_mls_checksum_func_kem768_encapsulate() != 32322) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_myso_mls_checksum_func_kem768_generate() != 25251) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_myso_mls_checksum_func_mls_certificate_canonical() != 40146) {
         return InitializationResult.apiChecksumMismatch
