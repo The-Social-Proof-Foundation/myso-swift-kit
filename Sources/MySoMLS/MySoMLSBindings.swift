@@ -1021,6 +1021,8 @@ public protocol MlsGroupProtocol: AnyObject, Sendable {
     
     func epoch()  -> UInt64
     
+    func exportSecret(device: MlsDevice, label: String, length: UInt32) throws  -> Data
+    
     func groupInfo(device: MlsDevice) throws  -> Data
     
     func isActive()  -> Bool
@@ -1131,6 +1133,18 @@ open func epoch() -> UInt64  {
         uniffiCallStatus in
     uniffi_myso_mls_fn_method_mlsgroup_epoch(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func exportSecret(device: MlsDevice, label: String, length: UInt32)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiMlsError_lift) {
+        uniffiCallStatus in
+    uniffi_myso_mls_fn_method_mlsgroup_export_secret(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeMlsDevice_lower(device),
+        FfiConverterString.lower(label),
+        FfiConverterUInt32.lower(length),uniffiCallStatus
     )
 })
 }
@@ -2268,6 +2282,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_myso_mls_checksum_method_mlsgroup_epoch() != 60316) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_myso_mls_checksum_method_mlsgroup_export_secret() != 64447) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_myso_mls_checksum_method_mlsgroup_group_info() != 10080) {
