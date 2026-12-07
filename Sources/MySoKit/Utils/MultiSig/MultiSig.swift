@@ -15,26 +15,36 @@ public enum MultiSigMemberKey: Equatable, Hashable {
     case ed25519(Data)
     /// zkLogin public identifier: `iss length || iss || 32-byte address seed`.
     case zkLogin(Data)
+    /// Raw 1952-byte ML-DSA-65 public key.
+    case mldsa65(Data)
 
     /// MySo signature scheme flag.
     public var flag: UInt8 {
         switch self {
         case .ed25519: return 0x00
         case .zkLogin: return 0x05
+        case .mldsa65: return MLDSA65PublicKey.flag
         }
     }
 
     public var bytes: Data {
         switch self {
-        case .ed25519(let data), .zkLogin(let data): return data
+        case .ed25519(let data), .zkLogin(let data), .mldsa65(let data): return data
         }
     }
 
-    /// BCS enum variant index in `PublicKey` (ED25519, Secp256k1, Secp256r1, ZkLogin, Passkey).
+    /// True for post-quantum member keys (ML-DSA-65).
+    public var isPostQuantum: Bool {
+        if case .mldsa65 = self { return true }
+        return false
+    }
+
+    /// BCS enum variant index in `PublicKey` (ED25519, Secp256k1, Secp256r1, ZkLogin, Passkey, MLDSA65).
     fileprivate var bcsVariant: UInt8 {
         switch self {
         case .ed25519: return 0
         case .zkLogin: return 3
+        case .mldsa65: return 5
         }
     }
 }
@@ -53,6 +63,20 @@ public enum MultiSigError: Error, Equatable {
     case invalidPublicKey(String)
     case invalidSignature(String)
     case notAMember
+    /// The network requires post-quantum authorization and no ML-DSA-65 phrase key is unlocked.
+    case postQuantumRequired
+}
+
+extension MultiSigError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .invalidPublicKey(let reason): return "Invalid multisig key: \(reason)"
+        case .invalidSignature(let reason): return "Invalid multisig signature: \(reason)"
+        case .notAMember: return "This key isn't a member of the account."
+        case .postQuantumRequired:
+            return "This network requires post-quantum signatures. Unlock your account with your passkey or recovery phrase to sign."
+        }
+    }
 }
 
 /// MySo multisig public key (`MultiSigPublicKey`). Its address is
@@ -82,6 +106,9 @@ public struct MultiSigPublicKey: Equatable, Hashable {
             if case .ed25519(let key) = member.key, key.count != 32 {
                 throw MultiSigError.invalidPublicKey("Ed25519 member key must be 32 bytes")
             }
+            if case .mldsa65(let key) = member.key, key.count != MLDSA65PublicKey.length {
+                throw MultiSigError.invalidPublicKey("ML-DSA-65 member key must be \(MLDSA65PublicKey.length) bytes")
+            }
         }
         self.members = members
         self.threshold = threshold
@@ -94,7 +121,7 @@ public struct MultiSigPublicKey: Equatable, Hashable {
         for member in members {
             out.append(member.key.bcsVariant)
             switch member.key {
-            case .ed25519(let key):
+            case .ed25519(let key), .mldsa65(let key):
                 out.append(key)
             case .zkLogin(let identifier):
                 out.append(contentsOf: uleb128(identifier.count))
@@ -117,6 +144,7 @@ public struct MultiSigPublicKey: Equatable, Hashable {
             switch variant {
             case 0: key = .ed25519(try reader.bytes(32))
             case 3: key = .zkLogin(try reader.bytes(try reader.uleb128()))
+            case 5: key = .mldsa65(try reader.bytes(MLDSA65PublicKey.length))
             default: throw MultiSigError.invalidPublicKey("unsupported member scheme \(variant)")
             }
             members.append(MultiSigMember(key: key, weight: try reader.byte()))
@@ -141,6 +169,13 @@ public struct MultiSigPublicKey: Equatable, Hashable {
     public func index(of key: MultiSigMemberKey) -> Int? {
         members.firstIndex { $0.key == key }
     }
+
+    /// Whether this committee can still authorize once the network requires post-quantum
+    /// authorization: its ML-DSA-65 members' weight alone must reach the threshold (the same rule
+    /// as the TS SDK's `isPqReady`).
+    public var isPqReady: Bool {
+        members.filter { $0.key.isPostQuantum }.reduce(0) { $0 + Int($1.weight) } >= Int(threshold)
+    }
 }
 
 /// One member's compressed signature inside a multisig.
@@ -149,11 +184,14 @@ public enum MultiSigMemberSignature: Equatable {
     case ed25519(Data)
     /// Serialized zkLogin signature, flag `05` included.
     case zkLogin(Data)
+    /// Raw 3309-byte ML-DSA-65 signature.
+    case mldsa65(Data)
 
     fileprivate var bcsVariant: UInt8 {
         switch self {
         case .ed25519: return 0
         case .zkLogin: return 3
+        case .mldsa65: return 5
         }
     }
 }
@@ -182,6 +220,7 @@ public struct MultiSigSignature: Equatable {
             switch (publicKey.members[entry.index].key, entry.signature) {
             case (.ed25519, .ed25519(let sig)) where sig.count == 64: break
             case (.zkLogin, .zkLogin(let sig)) where sig.first == 0x05: break
+            case (.mldsa65, .mldsa65(let sig)) where sig.count == MLDSA65Keypair.signatureLength: break
             default: throw MultiSigError.invalidSignature("signature scheme doesn't match member \(entry.index)")
             }
             bitmap |= 1 << entry.index
@@ -203,6 +242,7 @@ public struct MultiSigSignature: Equatable {
             switch try reader.byte() {
             case 0: signatures.append(.ed25519(try reader.bytes(64)))
             case 3: signatures.append(.zkLogin(try reader.bytes(try reader.uleb128())))
+            case 5: signatures.append(.mldsa65(try reader.bytes(MLDSA65Keypair.signatureLength)))
             case let other: throw MultiSigError.invalidSignature("unsupported member signature \(other)")
             }
         }
@@ -224,7 +264,7 @@ public struct MultiSigSignature: Equatable {
         for signature in signatures {
             out.append(signature.bcsVariant)
             switch signature {
-            case .ed25519(let sig):
+            case .ed25519(let sig), .mldsa65(let sig):
                 out.append(sig)
             case .zkLogin(let sig):
                 out.append(contentsOf: uleb128(sig.count))
@@ -240,10 +280,10 @@ public struct MultiSigSignature: Equatable {
         serialized().base64EncodedString()
     }
 
-    /// Local check for Ed25519 members: the multisig key must hash to `address` and every member
-    /// signature must be a valid Ed25519 personal-message signature meeting the threshold.
+    /// Local check for Ed25519 and ML-DSA-65 members: the multisig key must hash to `address` and
+    /// every member signature must be a valid personal-message signature meeting the threshold.
     /// Returns `nil` when a zkLogin member signed; check that through GraphQL `verifySignature`.
-    public func verifyEd25519PersonalMessage(_ message: [UInt8], address: String) throws -> Bool? {
+    public func verifyPersonalMessage(_ message: [UInt8], address: String) throws -> Bool? {
         guard try publicKey.toMySoAddress() == Inputs.normalizeMySoAddress(value: address) else { return false }
         var weight = 0
         for (index, signature) in zip(signerIndices, signatures) {
@@ -255,6 +295,11 @@ public struct MultiSigSignature: Equatable {
                     return false
                 }
                 weight += Int(member.weight)
+            case (.mldsa65(let key), .mldsa65(let sig)):
+                guard try MLDSA65PublicKey(rawRepresentation: key).verifyPersonalMessage(message, signature: sig) else {
+                    return false
+                }
+                weight += Int(member.weight)
             case (.zkLogin, .zkLogin):
                 return nil
             default:
@@ -262,6 +307,11 @@ public struct MultiSigSignature: Equatable {
             }
         }
         return weight >= Int(publicKey.threshold)
+    }
+
+    @available(*, deprecated, renamed: "verifyPersonalMessage(_:address:)")
+    public func verifyEd25519PersonalMessage(_ message: [UInt8], address: String) throws -> Bool? {
+        try verifyPersonalMessage(message, address: address)
     }
 }
 

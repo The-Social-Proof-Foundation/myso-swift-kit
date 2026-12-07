@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "MySoKit",
-    platforms: [.iOS(.v17), .macOS(.v13), .watchOS(.v9), .tvOS(.v17)],
+    platforms: [.iOS("26.0"), .macOS("26.0"), .watchOS("26.0"), .tvOS("26.0")],
     products: [
         .library(
             name: "MySoKit",
@@ -106,6 +106,8 @@ let package = Package(
                 .copy("Resources/id-entry-args.json"),
                 .copy("Resources/kiosk.json"),
                 .copy("Resources/serializer.json"),
+                .copy("Resources/pq-social-account-vectors.json"),
+                .copy("Resources/ts-mldsa65-raw-signature.json"),
                 .copy("Resources/serializer-upgrade.json")
             ]
         ),

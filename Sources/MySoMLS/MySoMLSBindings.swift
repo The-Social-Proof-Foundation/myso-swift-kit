@@ -2154,13 +2154,14 @@ public func mlsInspect(bytes: Data)throws  -> MlsMessageInfo  {
 })
 }
 /**
- * Issue a v2 device certificate signed by `authority`; returns its JSON (the MLS identity).
+ * Issue a v2 device certificate signed by the ML-DSA-65 authority key with this 32-byte seed;
+ * returns its JSON (the MLS identity).
  */
-public func mlsIssueCertificateV2(authority: MlsDeviceKeys, wallet: String, deviceId: String, mlsKeyHex: String, issuedAtMs: Int64)throws  -> String  {
+public func mlsIssueCertificateV2(authoritySeed: Data, wallet: String, deviceId: String, mlsKeyHex: String, issuedAtMs: Int64)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeFfiMlsError_lift) {
         uniffiCallStatus in
     uniffi_myso_mls_fn_func_mls_issue_certificate_v2(
-        FfiConverterTypeMlsDeviceKeys_lower(authority),
+        FfiConverterData.lower(authoritySeed),
         FfiConverterString.lower(wallet),
         FfiConverterString.lower(deviceId),
         FfiConverterString.lower(mlsKeyHex),
@@ -2224,7 +2225,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_myso_mls_checksum_func_mls_inspect() != 29103) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_myso_mls_checksum_func_mls_issue_certificate_v2() != 14460) {
+    if (uniffi_myso_mls_checksum_func_mls_issue_certificate_v2() != 18039) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_myso_mls_checksum_func_mls_key_package_certificate() != 28632) {

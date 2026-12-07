@@ -10,8 +10,8 @@ import Foundation
 import XCTest
 @testable import MySoKit
 
-/// Vectors shared with myso-ts-sdks `packages/myso/test/unit/multisig/social-account-vectors.json`
-/// and the relayer's `auth::multisig` tests. Every platform must produce these exact values.
+/// Accounts created before ML-DSA-65 (Ed25519 phrase member at m/44'/6976'/0'/0'/0'): their
+/// addresses must keep resolving. New accounts are covered by `MLDSA65Tests` (shared PQ vectors).
 final class SocialAccountTests: XCTestCase {
     let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
     let phrasePublicKeyHex = "656bc488c55e1264da1112f803da8e0a8f3b9988a9fdaa0c6fde7f5caa811c35"
@@ -74,9 +74,9 @@ final class SocialAccountTests: XCTestCase {
         XCTAssertEqual(parsed.signerIndices, [SocialAccount.phraseMemberIndex])
         XCTAssertEqual(parsed.serialized().base64EncodedString(), serialized)
 
-        XCTAssertEqual(try parsed.verifyEd25519PersonalMessage(message, address: googleAddress), true)
-        XCTAssertEqual(try parsed.verifyEd25519PersonalMessage(message, address: phraseAddress), false)
-        XCTAssertEqual(try parsed.verifyEd25519PersonalMessage(Array("other".utf8), address: googleAddress), false)
+        XCTAssertEqual(try parsed.verifyPersonalMessage(message, address: googleAddress), true)
+        XCTAssertEqual(try parsed.verifyPersonalMessage(message, address: phraseAddress), false)
+        XCTAssertEqual(try parsed.verifyPersonalMessage(Array("other".utf8), address: googleAddress), false)
     }
 
     func testRejectsPhraseKeyThatIsNotAMember() throws {
@@ -96,7 +96,7 @@ final class SocialAccountTests: XCTestCase {
         let signature = try MultiSigSignature(publicKey: publicKey, signatures: [(SocialAccount.zkLoginMemberIndex, .zkLogin(zk))])
         let parsed = try MultiSigSignature(serialized: signature.serialized())
         XCTAssertEqual(parsed, signature)
-        XCTAssertNil(try parsed.verifyEd25519PersonalMessage([1], address: googleAddress))
+        XCTAssertNil(try parsed.verifyPersonalMessage([1], address: googleAddress))
     }
 }
 
