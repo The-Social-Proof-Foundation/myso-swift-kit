@@ -309,6 +309,36 @@ public struct MultiSigSignature: Equatable {
         return weight >= Int(publicKey.threshold)
     }
 
+    /// The same check for a transaction: every member signature must be a valid signature over
+    /// `transactionData` (BCS `TransactionData`) with the `TransactionData` intent.
+    public func verifyTransaction(_ transactionData: [UInt8], address: String) throws -> Bool? {
+        guard try publicKey.toMySoAddress() == Inputs.normalizeMySoAddress(value: address) else { return false }
+        var weight = 0
+        for (index, signature) in zip(signerIndices, signatures) {
+            let member = publicKey.members[index]
+            switch (member.key, signature) {
+            case (.ed25519(let key), .ed25519(let sig)):
+                let pk = try ED25519PublicKey(data: key)
+                guard try pk.verifyTransactionBlock(transactionData, Signature(signature: sig, publickey: key)) else {
+                    return false
+                }
+                weight += Int(member.weight)
+            case (.mldsa65(let key), .mldsa65(let sig)):
+                guard try MLDSA65PublicKey(rawRepresentation: key)
+                    .verifyWithIntent(transactionData, signature: sig, intent: .TransactionData)
+                else {
+                    return false
+                }
+                weight += Int(member.weight)
+            case (.zkLogin, .zkLogin):
+                return nil
+            default:
+                return false
+            }
+        }
+        return weight >= Int(publicKey.threshold)
+    }
+
     @available(*, deprecated, renamed: "verifyPersonalMessage(_:address:)")
     public func verifyEd25519PersonalMessage(_ message: [UInt8], address: String) throws -> Bool? {
         try verifyPersonalMessage(message, address: address)

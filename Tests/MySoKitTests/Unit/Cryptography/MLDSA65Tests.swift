@@ -27,8 +27,52 @@ final class MLDSA65Tests: XCTestCase {
             let multisigPublicKeyHex: String
             let address: String
         }
+        struct DerivedKey: Decodable {
+            let path: String
+            let seedHex: String
+            let publicKeyHex: String
+            let address: String
+        }
+        struct PrivateKeysSeed: Decodable {
+            let path: String
+            let privateKeyHex: String
+            let publicKeyHex: String
+            let address: String
+        }
+        struct MnemonicVector: Decodable {
+            let mnemonic: String
+            let mldsa65: [DerivedKey]
+            let privateKeysSeed: PrivateKeysSeed
+        }
+        struct MessageSignature: Decodable {
+            let producer: String
+            let publicKeyHex: String
+            let messageHex: String
+            let signatureHex: String
+        }
+        struct TransactionSignature: Decodable {
+            let producer: String
+            let account: Int
+            let sender: String
+            let transactionDataBase64: String
+            let signatureBase64: String
+        }
         let phrase: Phrase
         let accounts: [SocialAccount]
+        let mnemonics: [MnemonicVector]
+        let messageSignatures: [MessageSignature]
+        let transactionSignatures: [TransactionSignature]
+    }
+
+    private func hex(_ string: String) throws -> Data {
+        var data = Data(capacity: string.count / 2)
+        var index = string.startIndex
+        while index < string.endIndex {
+            let next = string.index(index, offsetBy: 2)
+            data.append(try XCTUnwrap(UInt8(string[index..<next], radix: 16)))
+            index = next
+        }
+        return data
     }
 
     struct TsSignature: Decodable {
@@ -213,5 +257,95 @@ final class MLDSA65Tests: XCTestCase {
     func testSchemeFlags() {
         XCTAssertEqual(SignatureSchemeFlags.SIGNATURE_SCHEME_TO_FLAG["MLDSA65"], 0x07)
         XCTAssertEqual(SignatureSchemeFlags.SIGNATURE_FLAG_TO_SCHEME[0x07], "MLDSA65")
+    }
+
+    /// ML-DSA-65 at the default and sibling paths, and the Ed25519 key private balances and message
+    /// backup derive from the same phrase, for every mnemonic in the shared vectors.
+    func testMnemonicVectors() throws {
+        let v = try vectors()
+        XCTAssertGreaterThanOrEqual(v.mnemonics.count, 3)
+        for entry in v.mnemonics {
+            for key in entry.mldsa65 {
+                let keypair = try MLDSA65Keypair(mnemonic: entry.mnemonic, path: key.path)
+                XCTAssertEqual(keypair.seed.hexEncodedString(), key.seedHex, key.path)
+                XCTAssertEqual(keypair.publicKey.rawRepresentation.hexEncodedString(), key.publicKeyHex, key.path)
+                XCTAssertEqual(try keypair.toMySoAddress(), key.address, key.path)
+            }
+            let ed = try ED25519PrivateKey(entry.mnemonic, entry.privateKeysSeed.path)
+            XCTAssertEqual(ed.key.hexEncodedString(), entry.privateKeysSeed.privateKeyHex)
+            let edPublic = try XCTUnwrap(ed.publicKey() as? ED25519PublicKey)
+            XCTAssertEqual(edPublic.key.hexEncodedString(), entry.privateKeysSeed.publicKeyHex)
+            XCTAssertEqual(try edPublic.toMySoAddress(), entry.privateKeysSeed.address)
+        }
+    }
+
+    /// Raw FIPS 204 signatures over a fixed message, whichever implementation produced them.
+    func testCrossImplementationMessageSignatures() throws {
+        let v = try vectors()
+        XCTAssertTrue(v.messageSignatures.contains { $0.producer == "ts" })
+        for entry in v.messageSignatures {
+            let key = try MLDSA65PublicKey(rawRepresentation: try hex(entry.publicKeyHex))
+            var message = try hex(entry.messageHex)
+            let signature = try hex(entry.signatureHex)
+            XCTAssertTrue(key.verify(message, signature: signature), entry.producer)
+            message[0] ^= 1
+            XCTAssertFalse(key.verify(message, signature: signature), entry.producer)
+        }
+    }
+
+    /// Social-account transactions signed by the ML-DSA-65 member, whichever implementation
+    /// produced them.
+    func testCrossImplementationTransactionSignatures() throws {
+        let v = try vectors()
+        XCTAssertTrue(v.transactionSignatures.contains { $0.producer == "ts" })
+        for entry in v.transactionSignatures {
+            XCTAssertEqual(entry.sender, v.accounts[entry.account].address, entry.producer)
+            let tx = Array(try XCTUnwrap(Data(base64Encoded: entry.transactionDataBase64)))
+            let parsed = try MultiSigSignature(serialized: try XCTUnwrap(Data(base64Encoded: entry.signatureBase64)))
+            XCTAssertEqual(parsed.signerIndices, [SocialAccount.phraseMemberIndex], entry.producer)
+            XCTAssertEqual(try parsed.verifyTransaction(tx, address: entry.sender), true, entry.producer)
+            var tampered = tx
+            tampered[tampered.count - 1] ^= 1
+            XCTAssertEqual(try parsed.verifyTransaction(tampered, address: entry.sender), false, entry.producer)
+        }
+    }
+
+    /// Writes Swift-made signatures for the shared vectors to `MYSO_SWIFT_VECTORS_OUT`, to be
+    /// merged into `pq-social-account-vectors.json` as `producer: "swift"`. Skipped otherwise.
+    func testWriteSwiftSignatureVectors() throws {
+        guard let out = ProcessInfo.processInfo.environment["MYSO_SWIFT_VECTORS_OUT"] else {
+            throw XCTSkip("set MYSO_SWIFT_VECTORS_OUT to write Swift-made signature vectors")
+        }
+        let v = try vectors()
+        let key = try keypair()
+        let message = try hex(try XCTUnwrap(v.messageSignatures.first).messageHex)
+        let messageSignature: [String: Any] = [
+            "producer": "swift",
+            "publicKeyHex": v.phrase.publicKeyHex,
+            "messageHex": message.hexEncodedString(),
+            "signatureHex": try key.sign(message).hexEncodedString(),
+        ]
+        var transactionSignatures: [[String: Any]] = []
+        for entry in v.transactionSignatures where entry.producer == "ts" {
+            let account = v.accounts[entry.account]
+            let publicKey = try SocialAccount.publicKey(
+                iss: account.iss, addressSeed: account.addressSeed, phrasePublicKey: key.publicKey.rawRepresentation
+            )
+            let signer = try SocialAccountSigner(publicKey: publicKey, phraseKey: .mldsa65(key), requirePq: true)
+            let tx = Array(try XCTUnwrap(Data(base64Encoded: entry.transactionDataBase64)))
+            transactionSignatures.append([
+                "producer": "swift",
+                "account": entry.account,
+                "signer": "mldsa65",
+                "sender": entry.sender,
+                "transactionDataBase64": entry.transactionDataBase64,
+                "signatureBase64": try signer.signTransaction(tx),
+            ])
+        }
+        let json = try JSONSerialization.data(
+            withJSONObject: ["messageSignatures": [messageSignature], "transactionSignatures": transactionSignatures],
+            options: [.prettyPrinted, .sortedKeys]
+        )
+        try json.write(to: URL(fileURLWithPath: out))
     }
 }
