@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "MySoKit",
-    platforms: [.iOS(.v17), .macOS(.v13), .watchOS(.v9), .tvOS(.v17)],
+    platforms: [.iOS("26.0"), .macOS("26.0"), .watchOS("26.0"), .tvOS("26.0")],
     products: [
         .library(
             name: "MySoKit",
@@ -17,6 +17,10 @@ let package = Package(
         .library(
             name: "MySoContra",
             targets: ["MySoContra"]
+        ),
+        .library(
+            name: "MySoMLS",
+            targets: ["MySoMLS"]
         ),
     ],
     dependencies: [
@@ -102,18 +106,35 @@ let package = Package(
                 .copy("Resources/id-entry-args.json"),
                 .copy("Resources/kiosk.json"),
                 .copy("Resources/serializer.json"),
+                .copy("Resources/pq-social-account-vectors.json"),
+                .copy("Resources/ts-mldsa65-raw-signature.json"),
                 .copy("Resources/serializer-upgrade.json")
             ]
         ),
         .binaryTarget(
             name: "MySoContraFFI",
-            url: "https://pub-1f3749a8084a44c3abbd97a4875268a1.r2.dev/MySoContraFFI.xcframework.zip",
-            checksum: "653727eb38db4d96257c0314aa4996c27579cb1285a4bb80cddd16cb3b086bcf"
+            url: "https://pub-1f3749a8084a44c3abbd97a4875268a1.r2.dev/MySoContraFFI-2.xcframework.zip",
+            checksum: "cc078b42d3289e660e0d2a281fb70d3bb970699e762b238b4728cdf01345b78b"
         ),
         .target(
             name: "MySoContra",
             dependencies: ["MySoContraFFI"],
             path: "Sources/MySoContra"
+        ),
+        // MLS (E2EE M6): OpenMLS via myso-messaging-stack/mls, built by
+        // `mls/scripts/build-xcframework.sh`. Hosted like MySoContraFFI because the xcframework
+        // (123 MB) is over GitHub's file limit, so a path target wouldn't resolve for dependents.
+        // To ship a new build: zip it (`ditto -c -k --norsrc --keepParent`), upload under a new
+        // name (MySoMLSFFI-2…), and update the url and `swift package compute-checksum` here.
+        .binaryTarget(
+            name: "MySoMLSFFI",
+            url: "https://pub-1f3749a8084a44c3abbd97a4875268a1.r2.dev/MySoMLSFFI-1.xcframework.zip",
+            checksum: "bccd1cf603abf579d5b8536c1e7b405d69922de235be6419059c9fca54e51ce2"
+        ),
+        .target(
+            name: "MySoMLS",
+            dependencies: ["MySoMLSFFI"],
+            path: "Sources/MySoMLS"
         ),
         .testTarget(
             name: "MyDataCryptoTests",
