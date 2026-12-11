@@ -121,11 +121,15 @@ let package = Package(
             dependencies: ["MySoContraFFI"],
             path: "Sources/MySoContra"
         ),
-        // MLS (E2EE M6): OpenMLS via myso-messaging-stack/mls. Built locally by
-        // `mls/scripts/build-xcframework.sh`; release builds switch to a hosted zip + checksum.
+        // MLS (E2EE M6): OpenMLS via myso-messaging-stack/mls, built by
+        // `mls/scripts/build-xcframework.sh`. Hosted like MySoContraFFI because the xcframework
+        // (123 MB) is over GitHub's file limit, so a path target wouldn't resolve for dependents.
+        // To ship a new build: zip it (`ditto -c -k --norsrc --keepParent`), upload under a new
+        // name (MySoMLSFFI-2…), and update the url and `swift package compute-checksum` here.
         .binaryTarget(
             name: "MySoMLSFFI",
-            path: "Frameworks/MySoMLSFFI.xcframework"
+            url: "https://pub-1f3749a8084a44c3abbd97a4875268a1.r2.dev/MySoMLSFFI-1.xcframework.zip",
+            checksum: "bccd1cf603abf579d5b8536c1e7b405d69922de235be6419059c9fca54e51ce2"
         ),
         .target(
             name: "MySoMLS",
