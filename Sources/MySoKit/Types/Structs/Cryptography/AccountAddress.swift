@@ -79,28 +79,6 @@ public struct AccountAddress: KeyProtocol, Equatable, CustomStringConvertible, H
         return try AccountAddress(address: Data(hex: addr))
     }
 
-    /// Create an AccountAddress instance from a MultiPublicKey.
-    ///
-    /// This function creates an AccountAddress instance from a provided MultiPublicKey. The function generates a new address by appending the Multi ED25519 authorization key
-    /// scheme value to the byte representation of the provided MultiPublicKey, and then computes the SHA3-256 hash of the resulting byte array. The resulting hash is used to create
-    /// a new AccountAddress instance.
-    ///
-    /// - Parameters:
-    ///    - keys: A MultiPublicKey instance representing the multiple public keys to create the AccountAddress instance from.
-    ///
-    /// - Returns: An AccountAddress instance created from the provided MultiPublicKey.
-    ///
-    /// - Throws: An error of type AptosError indicating that the provided MultiPublicKey is invalid and cannot be converted to an AccountAddress instance.
-    public static func fromMultiEd25519(keys: MultiPublicKey) throws -> AccountAddress {
-        let keysBytes = keys.toBytes()
-        var addressBytes = Data(count: keysBytes.count + 1)
-        addressBytes[0..<keysBytes.count] = keysBytes[0..<keysBytes.count]
-        addressBytes[keysBytes.count] = AuthKeyScheme.multiEd25519
-        let result = addressBytes.sha3(.sha256)
-
-        return try AccountAddress(address: result)
-    }
-
     public static func deserialize(from deserializer: Deserializer) throws -> AccountAddress {
         if deserializer.output()[0] == Self.length {
             let data = try Deserializer.toBytes(deserializer)

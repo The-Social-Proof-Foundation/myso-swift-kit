@@ -32,7 +32,10 @@ public struct SignatureSchemeFlags {
         "ED25519": 0x00,   // Represents the Ed25519 signature scheme.
         "SECP256K1": 0x01,  // Represents the SECP256K1 signature scheme.
         "SECP256R1": 0x02,  // Represents the SECP256R1 (P256) signature scheme.
-        "zkLogin": 0x05  // Represents the zkLogin signature scheme.
+        "MultiSig": 0x03,  // Represents a MySo multisig (social accounts).
+        "zkLogin": 0x05,  // Represents the zkLogin signature scheme.
+        "Passkey": 0x06,  // Represents the passkey (WebAuthn) signature scheme.
+        "MLDSA65": 0x07  // Represents the ML-DSA-65 (FIPS 204) post-quantum signature scheme.
     ]
 
     /// A dictionary mapping the flags of signature schemes to their associated names.
@@ -40,6 +43,9 @@ public struct SignatureSchemeFlags {
         0x00: "ED25519",   // Represents the flag for the Ed25519 signature scheme.
         0x01: "SECP256K1",  // Represents the flag for the SECP256K1 signature scheme.
         0x02: "SECP256R1",  // Represents the flag for the SECP256R1 (P256) signature scheme.
-        0x05: "zkLogin"  // Represents the flag for the zkLogin signature scheme.
+        0x03: "MultiSig",  // Represents the flag for a MySo multisig.
+        0x05: "zkLogin",  // Represents the flag for the zkLogin signature scheme.
+        0x06: "Passkey",  // Represents the flag for the passkey (WebAuthn) signature scheme.
+        0x07: "MLDSA65"  // Represents the flag for the ML-DSA-65 signature scheme.
     ]
 }

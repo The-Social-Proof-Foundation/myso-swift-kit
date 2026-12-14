@@ -96,6 +96,13 @@ public enum ObjectOwner: KeyProtocol, Equatable {
             return .shared(initialSharedVersion)
         }
 
+        // A party (consensus address-owned) object, such as an address's `AddressAliases`, is a
+        // transaction input the same way a shared object is, at its `start_version`.
+        let consensus = input["ConsensusAddressOwner"]["start_version"]
+        if let startVersion = consensus.int ?? consensus.string.flatMap({ Int($0) }) {
+            return .shared(startVersion)
+        }
+
         // If none of the above conditions are met, return nil
         return nil
     }
